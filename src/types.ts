@@ -18,6 +18,7 @@ export interface Vehicle {
   model: string;
   plate: string;
   reimbursementRate: number;
+  isActive: boolean;
 }
 
 export interface RouteDistance {

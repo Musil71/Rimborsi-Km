@@ -17,6 +17,7 @@ interface AppContextType {
   addVehicle: (vehicle: Omit<Vehicle, 'id'>) => Promise<void>;
   updateVehicle: (vehicle: Vehicle) => Promise<void>;
   deleteVehicle: (id: string) => Promise<void>;
+  setVehicleActive: (id: string, isActive: boolean) => Promise<void>;
   addTrip: (trip: Omit<Trip, 'id'>, meals?: Omit<TripMeal, 'id' | 'tripId'>[]) => Promise<void>;
   updateTrip: (trip: Trip, meals?: Omit<TripMeal, 'id' | 'tripId'>[]) => Promise<void>;
   deleteTrip: (id: string) => Promise<void>;
@@ -42,7 +43,7 @@ interface AppContextType {
   generatePeriodReport: (personId: string, dateFrom: Date, dateTo: Date, periodLabel: string) => PeriodReport | null;
   getPerson: (id: string) => Person | undefined;
   getVehicle: (id: string) => Vehicle | undefined;
-  getVehiclesForPerson: (personId: string) => Vehicle[];
+  getVehiclesForPerson: (personId: string, includeInactive?: boolean) => Vehicle[];
   getSavedRoute: (id: string) => SavedRoute | undefined;
   getRouteDistance: (routeId: string, distanceId: string) => RouteDistance | undefined;
   getTollBooth: (entryStation: string, exitStation: string) => TollBooth | undefined;
@@ -118,7 +119,8 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
         make: v.make || '',
         model: v.model,
         plate: v.plate || v.license_plate,
-        reimbursementRate: parseFloat(v.reimbursement_rate)
+        reimbursementRate: parseFloat(v.reimbursement_rate),
+        isActive: v.is_active === undefined ? true : v.is_active !== false
       }));
 
       const mealsMap = new Map<string, TripMeal[]>();
@@ -328,7 +330,8 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
         make: data.make,
         model: data.model,
         plate: data.plate,
-        reimbursementRate: parseFloat(data.reimbursement_rate)
+        reimbursementRate: parseFloat(data.reimbursement_rate),
+        isActive: data.is_active !== false
       }, ...prev.vehicles]
     }));
   };
@@ -354,7 +357,27 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
     }));
   };
 
+  const setVehicleActive = async (id: string, isActive: boolean) => {
+    const { data, error } = await supabase
+      .from('vehicles')
+      .update({ is_active: isActive })
+      .eq('id', id)
+      .select()
+      .single();
+
+    if (error) throw error;
+
+    setState(prev => ({
+      ...prev,
+      vehicles: prev.vehicles.map(v => v.id === id ? { ...v, isActive: data.is_active !== false } : v)
+    }));
+  };
+
   const deleteVehicle = async (id: string) => {
+    const hasTrips = state.trips.some(t => t.vehicleId === id);
+    if (hasTrips) {
+      throw new Error('Impossibile eliminare: il veicolo ha trasferte collegate. Usa "Disattiva" per archiviarlo mantenendo lo storico.');
+    }
     const { error } = await supabase.from('vehicles').delete().eq('id', id);
     if (error) throw error;
 
@@ -980,7 +1003,8 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
 
   const getPerson = (id: string) => state.people.find(p => p.id === id);
   const getVehicle = (id: string) => state.vehicles.find(v => v.id === id);
-  const getVehiclesForPerson = (personId: string) => state.vehicles.filter(v => v.personId === personId);
+  const getVehiclesForPerson = (personId: string, includeInactive = false) =>
+    state.vehicles.filter(v => v.personId === personId && (includeInactive || v.isActive));
   const getSavedRoute = (id: string) => state.savedRoutes.find(r => r.id === id);
   const getRouteDistance = (routeId: string, distanceId: string) => {
     return getSavedRoute(routeId)?.distances.find(d => d.id === distanceId);
@@ -1117,7 +1141,7 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
   const value = {
     state,
     addPerson, updatePerson, deletePerson,
-    addVehicle, updateVehicle, deleteVehicle,
+    addVehicle, updateVehicle, deleteVehicle, setVehicleActive,
     addTrip, updateTrip, deleteTrip,
     addSavedRoute, updateSavedRoute, deleteSavedRoute,
     addRouteDistance, updateRouteDistance, deleteRouteDistance,

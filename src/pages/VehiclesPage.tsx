@@ -1,27 +1,43 @@
 import React, { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { CarFront, CreditCard as Edit, Trash2, Search } from 'lucide-react';
+import { CarFront, CreditCard as Edit, Trash2, Search, Power, History } from 'lucide-react';
 import Button from '../components/Button';
 import Card from '../components/Card';
 import Table from '../components/Table';
+import Modal from '../components/Modal';
 import { useAppContext } from '../context/AppContext';
 import { Vehicle } from '../types';
 
 const VehiclesPage: React.FC = () => {
-  const { state, deleteVehicle, getPerson } = useAppContext();
+  const { state, deleteVehicle, setVehicleActive, getPerson } = useAppContext();
   const navigate = useNavigate();
   const [searchTerm, setSearchTerm] = useState('');
+  const [vehicleToDelete, setVehicleToDelete] = useState<Vehicle | null>(null);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
 
-  const handleDelete = (id: string) => {
-    if (window.confirm('Sei sicuro di voler eliminare questo veicolo? Verranno eliminati anche tutti i tragitti associati.')) {
-      deleteVehicle(id);
+  const handleDelete = async () => {
+    if (!vehicleToDelete) return;
+    setDeleteError(null);
+    try {
+      await deleteVehicle(vehicleToDelete.id);
+      setVehicleToDelete(null);
+    } catch (err) {
+      setDeleteError(err instanceof Error ? err.message : 'Errore durante l\'eliminazione');
+    }
+  };
+
+  const handleToggleActive = async (vehicle: Vehicle) => {
+    try {
+      await setVehicleActive(vehicle.id, !vehicle.isActive);
+    } catch (err) {
+      console.error('Error updating vehicle status:', err);
     }
   };
 
   const filteredVehicles = state.vehicles.filter((vehicle) => {
     const person = getPerson(vehicle.personId);
     const searchTermLower = searchTerm.toLowerCase();
-    
+
     return (
       vehicle.make.toLowerCase().includes(searchTermLower) ||
       vehicle.model.toLowerCase().includes(searchTermLower) ||
@@ -58,41 +74,81 @@ const VehiclesPage: React.FC = () => {
       key: 'plate',
       header: 'Targa',
       render: (vehicle: Vehicle) => (
-        <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-gray-100 text-gray-800">
-          {vehicle.plate}
+        <span className="inline-flex items-center gap-2">
+          <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-gray-100 text-gray-800">
+            {vehicle.plate}
+          </span>
+          {!vehicle.isActive && (
+            <span className="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium bg-gray-200 text-gray-600">
+              Non attiva
+            </span>
+          )}
         </span>
       ),
     },
     {
       key: 'actions',
       header: 'Azioni',
-      className: 'text-right w-32',
+      className: 'text-right w-56',
       render: (vehicle: Vehicle) => (
         <div className="flex flex-col items-stretch space-y-2">
-          <Button
-            variant="info"
-            size="sm"
-            icon={<Edit size={16} />}
-            onClick={(e) => {
-              e.stopPropagation();
-              navigate(`/veicoli/${vehicle.id}`);
-            }}
-            className="w-full"
-          >
-            Modifica
-          </Button>
-          <Button
-            variant="danger"
-            size="sm"
-            icon={<Trash2 size={16} />}
-            onClick={(e) => {
-              e.stopPropagation();
-              handleDelete(vehicle.id);
-            }}
-            className="w-full"
-          >
-            Elimina
-          </Button>
+          <div className="flex gap-2">
+            <Button
+              variant="info"
+              size="sm"
+              icon={<Edit size={16} />}
+              onClick={(e) => {
+                e.stopPropagation();
+                navigate(`/veicoli/${vehicle.id}`);
+              }}
+              className="flex-1"
+            >
+              Modifica
+            </Button>
+            <Button
+              variant="secondary"
+              size="sm"
+              icon={<History size={16} />}
+              onClick={(e) => {
+                e.stopPropagation();
+                navigate(`/veicoli/${vehicle.id}/storico`);
+              }}
+              className="flex-1"
+              title="Storico trasferte e tariffe"
+            >
+              Storico
+            </Button>
+          </div>
+          <div className="flex gap-2">
+            <Button
+              variant="secondary"
+              size="sm"
+              icon={<Power size={16} />}
+              onClick={(e) => {
+                e.stopPropagation();
+                handleToggleActive(vehicle);
+              }}
+              className="flex-1"
+              title={vehicle.isActive ? 'Disattiva: resta lo storico, non selezionabile per nuove trasferte' : 'Riattiva'}
+            >
+              {vehicle.isActive ? 'Disattiva' : 'Riattiva'}
+            </Button>
+            {!vehicle.isActive && (
+              <Button
+                variant="danger"
+                size="sm"
+                icon={<Trash2 size={16} />}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  setDeleteError(null);
+                  setVehicleToDelete(vehicle);
+                }}
+                className="flex-1"
+              >
+                Elimina
+              </Button>
+            )}
+          </div>
         </div>
       ),
     },
@@ -107,6 +163,11 @@ const VehiclesPage: React.FC = () => {
             Aggiungi Veicolo
           </Button>
         </Link>
+      </div>
+
+      <div className="bg-blue-50 border border-blue-200 rounded-xl p-4 text-sm text-blue-800">
+        Per cambiare macchina a una persona usa <strong>Disattiva</strong> sul vecchio veicolo e aggiungi il nuovo:
+        lo storico delle trasferte e le tariffe dei mesi passati restano conservati.
       </div>
 
       <Card>
@@ -135,6 +196,29 @@ const VehiclesPage: React.FC = () => {
           }
         />
       </Card>
+
+      {vehicleToDelete && (
+        <Modal title="Conferma eliminazione" onClose={() => { setVehicleToDelete(null); setDeleteError(null); }}>
+          <div className="text-sm text-gray-600 space-y-3">
+            <p>
+              Stai eliminando il veicolo <strong>{vehicleToDelete.make} {vehicleToDelete.model}</strong> con targa <strong>{vehicleToDelete.plate}</strong>.
+            </p>
+            <p>Le tariffe chilometriche mensili collegate a questo veicolo verranno eliminate in modo definitivo.</p>
+            <p className="text-gray-500">Se vuoi solo non usarlo più, usa "Disattiva": lo storico resta intatto.</p>
+            {deleteError && (
+              <div className="bg-red-50 border-l-4 border-red-400 p-3 text-red-700">{deleteError}</div>
+            )}
+          </div>
+          <div className="mt-4 flex justify-end gap-2">
+            <Button variant="secondary" onClick={() => { setVehicleToDelete(null); setDeleteError(null); }}>
+              Annulla
+            </Button>
+            <Button variant="danger" onClick={handleDelete}>
+              Elimina definitivamente
+            </Button>
+          </div>
+        </Modal>
+      )}
     </div>
   );
 };

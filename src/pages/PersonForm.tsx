@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
-import { Save, ArrowLeft, Plus, CreditCard as Edit, Trash2, Car } from 'lucide-react';
+import { Save, ArrowLeft, Plus, CreditCard as Edit, Trash2, Car, Power } from 'lucide-react';
 import Button from '../components/Button';
 import Card from '../components/Card';
 import Input from '../components/Input';
@@ -39,12 +39,12 @@ interface VehicleFormErrors {
 const PersonForm: React.FC = () => {
   const { id } = useParams();
   const navigate = useNavigate();
-  const { state, addPerson, updatePerson, addVehicle, updateVehicle, deleteVehicle, getVehiclesForPerson } = useAppContext();
+  const { state, addPerson, updatePerson, addVehicle, updateVehicle, deleteVehicle, setVehicleActive, getVehiclesForPerson } = useAppContext();
   const { showToast } = useToast();
 
   const isEditing = !!id;
   const person = isEditing ? state.people.find((p) => p.id === id) : null;
-  const personVehicles = isEditing ? getVehiclesForPerson(id!) : [];
+  const personVehicles = isEditing ? getVehiclesForPerson(id!, true) : [];
 
   const [personFormData, setPersonFormData] = useState<PersonFormData>({
     name: '',
@@ -212,6 +212,7 @@ const PersonForm: React.FC = () => {
       model: vehicleFormData.model,
       plate: vehicleFormData.plate,
       reimbursementRate: existingVehicle?.reimbursementRate ?? 0,
+      isActive: existingVehicle?.isActive ?? true,
     };
 
     try {
@@ -240,14 +241,24 @@ const PersonForm: React.FC = () => {
   };
 
   const handleDeleteVehicle = async (vehicleId: string) => {
-    if (window.confirm('Sei sicuro di voler eliminare questo veicolo? Verranno eliminati anche tutti i tragitti associati.')) {
+    if (window.confirm('Sei sicuro di voler eliminare questo veicolo? Puoi eliminarlo solo se non ha trasferte collegate: altrimenti usa "Disattiva".')) {
       try {
         await deleteVehicle(vehicleId);
         showToast('Veicolo eliminato con successo', 'success');
       } catch (error) {
         console.error('Errore durante l\'eliminazione del veicolo:', error);
-        showToast('Errore durante l\'eliminazione del veicolo', 'error');
+        showToast(error instanceof Error ? error.message : 'Errore durante l\'eliminazione del veicolo', 'error');
       }
+    }
+  };
+
+  const handleToggleVehicleActive = async (vehicle: Vehicle) => {
+    try {
+      await setVehicleActive(vehicle.id, !vehicle.isActive);
+      showToast(vehicle.isActive ? 'Veicolo disattivato: lo storico resta conservato' : 'Veicolo riattivato', 'success');
+    } catch (error) {
+      console.error('Errore durante l\'aggiornamento del veicolo:', error);
+      showToast('Errore durante l\'aggiornamento del veicolo', 'error');
     }
   };
 
@@ -451,6 +462,11 @@ const PersonForm: React.FC = () => {
                         <div>
                           <h3 className="text-md font-medium text-gray-900">
                             {vehicle.make} {vehicle.model}
+                            {!vehicle.isActive && (
+                              <span className="ml-2 inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium bg-gray-200 text-gray-600 align-middle">
+                                Non attiva
+                              </span>
+                            )}
                           </h3>
                           <div className="flex items-center space-x-4 text-sm text-gray-600">
                             <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-gray-100 text-gray-800">
@@ -471,14 +487,26 @@ const PersonForm: React.FC = () => {
                         Modifica
                       </Button>
                       <Button
-                        variant="danger"
+                        variant="secondary"
                         size="sm"
-                        icon={<Trash2 size={14} />}
-                        onClick={() => handleDeleteVehicle(vehicle.id)}
+                        icon={<Power size={14} />}
+                        onClick={() => handleToggleVehicleActive(vehicle)}
                         disabled={isAddingVehicle}
+                        title={vehicle.isActive ? 'Disattiva: resta lo storico, non selezionabile per nuove trasferte' : 'Riattiva'}
                       >
-                        Elimina
+                        {vehicle.isActive ? 'Disattiva' : 'Riattiva'}
                       </Button>
+                      {!vehicle.isActive && (
+                        <Button
+                          variant="danger"
+                          size="sm"
+                          icon={<Trash2 size={14} />}
+                          onClick={() => handleDeleteVehicle(vehicle.id)}
+                          disabled={isAddingVehicle}
+                        >
+                          Elimina
+                        </Button>
+                      )}
                     </div>
                   </div>
                 </div>

@@ -17,6 +17,9 @@ import ExpensesPage from './pages/ExpensesPage';
 import AccommodationsPage from './pages/AccommodationsPage';
 import PersonTripsPage from './pages/PersonTripsPage';
 import VehicleRatesPage from './pages/VehicleRatesPage';
+import VehicleHistoryPage from './pages/VehicleHistoryPage';
+import VehiclesPage from './pages/VehiclesPage';
+import VehicleForm from './pages/VehicleForm';
 import UsersPage from './pages/UsersPage';
 
 function App() {
@@ -54,6 +57,12 @@ function App() {
 
         {/* Tariffe routes */}
         <Route path="tariffe" element={<AdminRoute><VehicleRatesPage /></AdminRoute>} />
+
+        {/* Veicoli routes */}
+        <Route path="veicoli" element={<AdminRoute><VehiclesPage /></AdminRoute>} />
+        <Route path="veicoli/nuovo" element={<AdminRoute><VehicleForm /></AdminRoute>} />
+        <Route path="veicoli/:id" element={<AdminRoute><VehicleForm /></AdminRoute>} />
+        <Route path="veicoli/:id/storico" element={<AdminRoute><VehicleHistoryPage /></AdminRoute>} />
 
         <Route path="utenti" element={<AdminRoute><UsersPage /></AdminRoute>} />
 
